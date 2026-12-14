@@ -18,6 +18,8 @@ select,input,textarea{width:100%;padding:11px;border:2px solid var(--line);borde
 .msgs{display:flex;flex-direction:column;gap:10px;max-height:460px;overflow:auto;padding:6px}.bubble{max-width:86%;padding:10px 14px;border-radius:16px;background:#eef3ff;align-self:flex-start;white-space:pre-wrap}.bubble.me{background:var(--navy);color:#fff;align-self:flex-end}.bubble .who{font-size:.78rem;font-weight:800;opacity:.75}.locked{background:#fff1f1;border:1px dashed var(--red);padding:12px;border-radius:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.check{display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}.check input{width:auto;margin-top:4px}
 .tl{border-left:3px solid var(--red);margin-left:8px;padding-left:16px}.tl div{padding:7px 0}.tl b{color:var(--navy)}
+.tlitem{border-bottom:1px solid var(--line)}.tlitem .meta{color:var(--muted);font-size:.9rem}.visbadge{display:inline-block;background:#eef3ff;color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:800;margin-left:6px}.tlitem .acts{display:flex;gap:8px;margin-top:6px}.tlitem .acts button{flex:0 0 auto}
+@media print{header,.hero,.sim,aside,.panel:not(#timelinePanel),.trust,footer,#timelineForm,.tlitem .acts{display:none!important}.grid{display:block;padding:0}#timelinePanel{box-shadow:none;border:0}}
 .feedback{min-height:24px;font-weight:800;margin-top:8px}.ok{color:var(--green)}.err{color:var(--red)}
 .trust{background:var(--navy);color:#fff;text-align:center;padding:22px 12px;font-weight:800}.trust span{margin:0 10px;white-space:nowrap}.trust p{color:#cfe0ff;font-weight:500;margin-top:8px}
 footer{background:#071633;color:#cfe0ff;text-align:center;padding:24px}
@@ -53,7 +55,20 @@ footer{background:#071633;color:#cfe0ff;text-align:center;padding:24px}
  <div class="row"><button id="send">Send message</button><button class="ghost" id="announce">📣 Send run-of-show update</button></div>
  <div class="feedback" id="sendFb"></div></div>
 
- <div class="panel"><h2>🕐 Run of show</h2><div class="tl" id="timeline"></div></div>
+ <div class="panel" id="timelinePanel"><h2>🕐 Event Timeline</h2>
+ <p class="muted">The event itself, hour by hour — the planner builds it once and shares it with vendors so everyone runs off the same clock. Each item has its own visibility: vendors, client, everyone, or planner-only. Use <b>Preview as</b> (top left) to see exactly what vendors or the client see.</p>
+ <div class="tl" id="timeline"></div>
+ <div class="row" style="margin-top:12px"><button id="shareTimeline">📣 Share timeline with vendors</button><button class="ghost" id="copyTimeline">Copy timeline text</button><button class="ghost" id="printTimeline">Print timeline</button></div>
+ <div class="feedback" id="tlShareFb"></div>
+ <div id="timelineForm">
+ <h3 id="tlFormTitle">Add timeline item</h3>
+ <div class="row"><div><label>Time</label><input id="tlTime" placeholder="e.g. 2:00 PM"></div><div><label>Owner / vendor</label><input id="tlOwner" placeholder="e.g. Caterer · Tony"></div></div>
+ <label>Title</label><input id="tlTitle" placeholder="e.g. Vendor load-in">
+ <label>Notes</label><textarea id="tlNotes" rows="2" placeholder="Gate code, room, what to bring…"></textarea>
+ <label>Who can see this item?</label><select id="tlVis"><option value="all">Everyone (client + vendors)</option><option value="vendors" selected>Vendors only</option><option value="client">Client only</option><option value="planner">Planner only (hidden)</option></select>
+ <div class="row"><button class="alt" id="tlSave">Add to timeline</button><button class="ghost" id="tlCancel" style="display:none">Cancel edit</button></div>
+ <div class="feedback" id="tlFb"></div>
+ </div></div>
 
  <div class="panel"><h2>✅ Vendor confirmations</h2><div id="tasks"></div><div class="feedback" id="taskFb"></div></div>
 
@@ -84,6 +99,16 @@ let state={
  ],
  tasks:[['Venue load-in confirmed',true],['Caterer final headcount',false],['DJ playlist + do-not-play list',true],['Florist delivery window',false],['Photographer shot list',false]],
  approvals:[['Seating chart v3','pending'],['Rain plan: ceremony moves indoors','pending'],['Sparkler send-off at 10 PM','approved']],
+ timeline:[
+  {id:'t1',time:'1:30 PM',title:'Planner final walkthrough + payment envelopes ready',owner:'Planner · Maria',notes:'Check rain-plan chairs are staged, just in case.',vis:'planner'},
+  {id:'t2',time:'2:00 PM',title:'Vendor load-in (venue + caterer)',owner:'Venue · Sarah / Caterer · Tony',notes:'Load-in door on the north side. Kitchen access from 2 PM.',vis:'vendors'},
+  {id:'t3',time:'3:00 PM',title:'Florist delivery, photos begin',owner:'Florist · Ana / Photographer · Jess',notes:'Bouquets to bridal suite, boutonnieres pinned by 3:30.',vis:'all'},
+  {id:'t4',time:'4:30 PM',title:'Ceremony — Rosewood lawn',owner:'Planner · Maria',notes:'Guests seated by 4:15. DJ ceremony mic check at 4:00.',vis:'all'},
+  {id:'t5',time:'5:15 PM',title:'Cocktail hour, golden-hour portraits',owner:'Photographer · Jess',notes:'Family photos first, then couple portraits at golden hour.',vis:'all'},
+  {id:'t6',time:'6:30 PM',title:'Reception, DJ opens dance floor',owner:'DJ · Marcus / Caterer · Tony',notes:'Dinner service 6:45. First dance right after entrances.',vis:'all'},
+  {id:'t7',time:'9:30 PM',title:'Vendor final payments + breakdown plan',owner:'Planner · Maria',notes:'Settle balances quietly away from guests.',vis:'vendors'},
+  {id:'t8',time:'10:00 PM',title:'Sparkler send-off',owner:'Everyone',notes:'Sparklers at the barn doors, photographer leads the line-up.',vis:'all'}
+ ],
  held:0
 };
 let current='all';
@@ -109,10 +134,31 @@ function renderTasks(){
  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{state.approvals[b.dataset.a][1]='approved ✓';$('appFb').innerHTML='<span class="ok">Approved and logged for everyone who should see it.</span>';renderTasks()});
  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{state.approvals[b.dataset.d][1]='change requested';$('appFb').innerHTML='<span class="err">Change requested — planner notified in digest, no phone blow-up.</span>';renderTasks()});
 }
+let editingTl=null;
+function defaultTimeline(){return [
+ {id:'t1',time:'2:00 PM',title:'Vendor load-in',owner:'Vendors',notes:'',vis:'vendors'},
+ {id:'t2',time:'4:30 PM',title:'Ceremony',owner:'Planner',notes:'',vis:'all'},
+ {id:'t3',time:'10:00 PM',title:'Sparkler send-off',owner:'Everyone',notes:'',vis:'all'}]}
+function parseTime(t){const m=String(t).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);if(!m)return 9999;let h=+m[1]%12;if(m[3]&&m[3].toUpperCase()==='PM')h+=12;return h*60+(+(m[2]||0))}
+function sortedTimeline(){return [...(state.timeline||[])].sort((a,b)=>parseTime(a.time)-parseTime(b.time))}
+function tlVisibleTo(item,who){return who==='planner'||item.vis==='all'||(who==='client'&&item.vis==='client')||(who==='vendor'&&item.vis==='vendors')}
+const visLabel={all:'👥 Everyone',vendors:'🛠️ Vendors only',client:'💍 Client only',planner:'👑 Planner only'};
 function renderTimeline(){
- const items=[['2:00 PM','Vendor load-in (venue + caterer)'],['3:00 PM','Florist delivery, photos begin'],['4:30 PM','Ceremony — Rosewood lawn'],['5:15 PM','Cocktail hour, golden-hour portraits'],['6:30 PM','Reception, DJ opens dance floor'],['10:00 PM','Sparkler send-off']];
- $('timeline').innerHTML='<div><b>'+fmt(eventDate)+'</b></div>'+items.map(x=>'<div><b>'+x[0]+'</b> — '+esc(x[1])+'</div>').join('');
+ const who=$('previewAs').value,items=sortedTimeline(),vis=items.filter(x=>tlVisibleTo(x,who)),hidden=items.length-vis.length;
+ $('timeline').innerHTML='<div><b>'+fmt(eventDate)+' — Emma &amp; Liam</b> <span class="visbadge">Preview: '+esc(who)+'</span></div>'+
+ (vis.length?vis.map(x=>'<div class="tlitem"><b>'+esc(x.time)+'</b> — <b>'+esc(x.title)+'</b><span class="visbadge">'+visLabel[x.vis]+'</span><div class="meta">'+esc(x.owner||'')+(x.notes?' · '+esc(x.notes):'')+'</div>'+
+  (who==='planner'?'<div class="acts"><button class="small ghost" data-tledit="'+x.id+'">Edit</button><button class="small ghost" data-tldel="'+x.id+'">Delete</button></div>':'')+'</div>').join('')
+ :'<div class="muted">No timeline items visible to '+esc(who)+' yet.</div>')+
+ (hidden&&who!=='planner'?'<div class="muted">🔒 '+hidden+' planner-controlled item'+(hidden>1?'s are':' is')+' hidden from this preview.</div>':'');
+ document.querySelectorAll('[data-tledit]').forEach(b=>b.onclick=()=>startEditTl(b.dataset.tledit));
+ document.querySelectorAll('[data-tldel]').forEach(b=>b.onclick=()=>{const x=state.timeline.find(y=>y.id===b.dataset.tldel);state.timeline=state.timeline.filter(y=>y.id!==b.dataset.tldel);if(editingTl===b.dataset.tldel)resetTlForm();$('tlFb').innerHTML='<span class="ok">Removed “'+esc(x.title)+'” from the timeline.</span>';renderTimeline()});
 }
+function timelineText(who){
+ const items=sortedTimeline().filter(x=>tlVisibleTo(x,who));
+ return '🕐 Event Timeline — Emma & Liam, '+fmt(eventDate)+' (Rosewood Barn)\n'+items.map(x=>x.time+' — '+x.title+(x.owner?' ('+x.owner+')':'')+(x.notes?' · '+x.notes:'')).join('\n');
+}
+function resetTlForm(){editingTl=null;$('tlTime').value='';$('tlTitle').value='';$('tlOwner').value='';$('tlNotes').value='';$('tlVis').value='vendors';$('tlSave').textContent='Add to timeline';$('tlCancel').style.display='none';$('tlFormTitle').textContent='Add timeline item'}
+function startEditTl(id){const x=state.timeline.find(y=>y.id===id);if(!x)return;editingTl=id;$('tlTime').value=x.time;$('tlTitle').value=x.title;$('tlOwner').value=x.owner||'';$('tlNotes').value=x.notes||'';$('tlVis').value=x.vis;$('tlSave').textContent='Save changes';$('tlCancel').style.display='';$('tlFormTitle').textContent='Edit timeline item';$('tlTime').focus();$('tlFb').innerHTML='<span class="ok">Editing “'+esc(x.title)+'” — change anything, then Save.</span>'}
 function render(){renderChannels();renderMsgs();renderTasks();renderTimeline()}
 function courtesyReply(text,c){
  const t=text.toLowerCase();let who=c.id==='client'?'Client · Emma':(c.id==='all'?'Client · Emma':'Vendor');
@@ -130,7 +176,7 @@ $('send').onclick=()=>{
  const c=state.channels.find(x=>x.id===$('audience').value);current=c.id;c.msgs.push({who:'Planner · Maria',me:true,text});$('draft').value='';
  $('sendFb').innerHTML='<span class="ok">Sent to '+esc(c.name)+' only — '+(c.client?'client ':'')+(c.vendors?'vendors':'')+' see it per your settings.</span>';render();courtesyReply(text,c);
 };
-$('announce').onclick=()=>{$('draft').value='Run-of-show update for '+fmt(eventDate)+': load-in 2 PM, ceremony 4:30 PM, sparkler send-off 10 PM. Please confirm in your thread. Thank you!';$('audience').value='all';$('send').click()};
+$('announce').onclick=()=>{$('draft').value='Run-of-show update:\n'+timelineText('all')+'\nPlease confirm in your thread. Thank you!';$('audience').value='all';$('send').click()};
 $('simulateIn').onclick=()=>{
  const c=state.channels.find(x=>x.id==='vendors');c.msgs.push({who:'DJ · Marcus',text:'Quick note: I can bring the backup speaker, no extra charge.'});
  if($('quiet').checked||$('digest').value!=='instant'){state.held++;$('quietFb').innerHTML='<span class="ok">Held for digest ('+state.held+' waiting) — no buzz, no blow-up. Urgent messages can still break through.</span>'}
@@ -138,7 +184,30 @@ $('simulateIn').onclick=()=>{
  render();
 };
 $('digest').onchange=()=>{$('digestNote').textContent=$('digest').value==='instant'?'Every message pings right away.':'Digest holds non-urgent pings and delivers one calm summary.'};
+$('tlSave').onclick=()=>{
+ const time=$('tlTime').value.trim(),title=$('tlTitle').value.trim();
+ if(!time||parseTime(time)===9999){$('tlFb').innerHTML='<span class="err">Enter a time like 2:00 PM.</span>';$('tlTime').focus();return}
+ if(!title){$('tlFb').innerHTML='<span class="err">Give the item a title.</span>';$('tlTitle').focus();return}
+ const item={id:editingTl||('t'+Date.now()),time,title,owner:$('tlOwner').value.trim(),notes:$('tlNotes').value.trim(),vis:$('tlVis').value};
+ if(editingTl){const i=state.timeline.findIndex(x=>x.id===editingTl);state.timeline[i]=item;$('tlFb').innerHTML='<span class="ok">Updated “'+esc(title)+'” — visible to '+visLabel[item.vis]+'.</span>'}
+ else{state.timeline.push(item);$('tlFb').innerHTML='<span class="ok">Added “'+esc(title)+'” at '+esc(time)+' — visible to '+visLabel[item.vis]+'. Share the timeline to send it to vendors.</span>'}
+ resetTlForm();renderTimeline();
+};
+$('tlCancel').onclick=()=>{resetTlForm();$('tlFb').textContent='Edit cancelled.'};
+$('shareTimeline').onclick=()=>{
+ const text='📣 Event timeline shared by your planner:\n'+timelineText('vendor')+'\nPlease confirm your times in your thread. Thank you!';
+ const targets=state.channels.filter(c=>c.vendors);
+ targets.forEach(c=>{c.msgs.push({who:'Planner · Maria',me:true,text});if(c.id!==current)c.unread++});
+ $('tlShareFb').innerHTML='<span class="ok">Timeline shared to '+targets.length+' vendor channels (Planner + Vendors and each vendor thread) — client-only and planner-only items were left out. Vendors see it in their digest, no phone blow-up.</span>';
+ render();
+};
+$('copyTimeline').onclick=async()=>{
+ const who=$('previewAs').value,text=timelineText(who);
+ try{await navigator.clipboard.writeText(text);$('tlShareFb').innerHTML='<span class="ok">Timeline copied ('+esc(who)+' view) — paste it anywhere.</span>'}
+ catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('tlShareFb').innerHTML='<span class="ok">Timeline copied ('+esc(who)+' view).</span>'}
+};
+$('printTimeline').onclick=()=>window.print();
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='event-coordinator-board.json';a.click();$('saveFb').innerHTML='<span class="ok">Board saved.</span>'};
-$('load').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{state=JSON.parse(t);current=state.channels[0].id;render();$('saveFb').innerHTML='<span class="ok">Board loaded: '+esc(f.name)+'</span>'}catch(err){$('saveFb').innerHTML='<span class="err">That file is not a valid board JSON.</span>'}})};
+$('load').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{state=JSON.parse(t);if(!Array.isArray(state.timeline))state.timeline=defaultTimeline();current=state.channels[0].id;render();$('saveFb').innerHTML='<span class="ok">Board loaded: '+esc(f.name)+'</span>'}catch(err){$('saveFb').innerHTML='<span class="err">That file is not a valid board JSON.</span>'}})};
 render();
 </script></body></html>
