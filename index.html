@@ -41,6 +41,10 @@ select,input,textarea{width:100%;padding:11px;border:2px solid var(--line);borde
 .bubble .fwd{font-size:.78rem;font-weight:800;opacity:.8;margin-bottom:4px}
 .bubble .swipe{margin-top:8px;background:#fff;color:var(--navy);border:2px solid var(--line);padding:6px 10px;font-size:.84rem}
 .bubble.me .swipe{border-color:rgba(255,255,255,.5)}
+.roster{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chip{background:#eef3ff;border:1px solid var(--line);color:var(--navy);border-radius:999px;padding:3px 10px;font-size:.85rem;font-weight:700}
+.plusminus{display:flex;gap:8px;margin:10px 0}.plusminus button{flex:1;font-size:1.02rem;padding:13px}
+.vendorform{border:2px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:12px;background:#f8faff}
+.bubble.removed{opacity:.72}.removedtag{font-size:.75rem;font-weight:800;color:var(--red)}
 .chat-toggle{display:none;gap:8px;margin-bottom:14px}.chat-toggle button{flex:1}
 .tl{border-left:3px solid var(--red);margin-left:8px;padding-left:16px}.tl div{padding:7px 0}.tl b{color:var(--navy)}
 .tlitem{border-bottom:1px solid var(--line)}.tlitem .meta{color:var(--muted);font-size:.9rem}.visbadge{display:inline-block;background:#eef3ff;color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:800;margin-left:6px}.tlitem .acts{display:flex;gap:8px;margin-top:6px}.tlitem .acts button{flex:0 0 auto}
@@ -64,6 +68,22 @@ footer{background:#071633;color:#cfe0ff;text-align:center;padding:24px}
   <section class="panel chat vendors-chat" style="padding:0">
    <div class="chat-head vendors-head"><h2>🛠️ Vendors</h2><p>All vendors + Planner Maria · client is not in here</p></div>
    <div class="chat-body">
+    <p class="muted"><b>Who's in this chat</b> — clients add things mid-process, so Maria can add or remove vendors anytime:</p>
+    <div class="roster" id="vendorRoster"></div>
+    <div class="plusminus"><button class="alt" id="addVendorBtn">＋ Add vendor</button><button id="removeVendorBtn">− Remove vendor</button></div>
+    <div class="vendorform" id="addVendorForm" style="display:none">
+     <h3>＋ Add a vendor to the chat</h3>
+     <div class="row"><div><label>Vendor name</label><input id="newVendorName" placeholder="e.g. Priya"></div><div><label>Role</label><input id="newVendorRole" placeholder="e.g. Cake baker"></div></div>
+     <label>Contact / notes</label><input id="newVendorContact" placeholder="e.g. Phone, delivery time, what they're bringing">
+     <div class="row"><button class="alt" id="confirmAddVendor">Add to vendors chat</button><button class="ghost" id="cancelAddVendor">Cancel</button></div>
+    </div>
+    <div class="vendorform" id="removeVendorForm" style="display:none">
+     <h3>− Remove a vendor from the chat</h3>
+     <label>Vendor to remove</label><select id="removeVendorSelect"></select>
+     <div class="row"><button id="confirmRemoveVendor">Remove vendor</button><button class="ghost" id="cancelRemoveVendor">Cancel</button></div>
+     <div id="removeConfirm"></div>
+    </div>
+    <div class="feedback" id="rosterFb"></div>
     <p class="muted"><b>Client confirmations</b> — tap a tile for details; Maria confirms and it highlights for every vendor:</p>
     <div class="tiles" id="clientTiles"></div>
     <div class="msgs" id="vendorMsgs"></div>
@@ -157,11 +177,18 @@ function defaultState(){return{
   {id:'t7',time:'9:30 PM',title:'Vendor final payments + breakdown plan',owner:'Planner · Maria',notes:'Settle balances quietly away from guests.',vis:'vendors'},
   {id:'t8',time:'10:00 PM',title:'Sparkler send-off',owner:'Everyone',notes:'Sparklers at the barn doors, photographer leads the line-up.',vis:'all'}
  ],
+ vendors:[
+  {id:'venue',icon:'🏛️',name:'Sarah',role:'Venue',contact:'Rosewood Barn'},
+  {id:'caterer',icon:'🍽️',name:'Tony',role:'Caterer',contact:'Kitchen access from 2 PM'},
+  {id:'dj',icon:'🎧',name:'Marcus',role:'DJ',contact:'Backup speaker included'},
+  {id:'florist',icon:'💐',name:'Ana',role:'Florist',contact:'Delivery to bridal suite'},
+  {id:'photo',icon:'📸',name:'Jess',role:'Photographer',contact:'Sparkler send-off lead'}
+ ],
  held:0
 }}
 let state=defaultState();
 $('eventTitle').textContent='Emma & Liam — Wedding';
-$('eventMeta').textContent=fmt(eventDate)+' · Rosewood Barn · Planner: Maria (in both chats) · Client: Emma & Liam · 5 vendors';
+function renderMeta(){$('eventMeta').textContent=fmt(eventDate)+' · Rosewood Barn · Planner: Maria (in both chats) · Client: Emma & Liam · '+state.vendors.length+' vendor'+(state.vendors.length===1?'':'s')}
 
 /* ---------- tiles ---------- */
 function tileHtml(t,kind){
@@ -183,13 +210,61 @@ function renderTiles(){
  });
 }
 
+/* ---------- vendor roster: planner + / − ---------- */
+const vendorLabel=v=>v.role+' · '+v.name;
+function renderRoster(){
+ $('vendorRoster').innerHTML='<span class="chip">👑 Planner · Maria</span>'+state.vendors.map(v=>'<span class="chip">'+v.icon+' '+esc(vendorLabel(v))+'</span>').join('');
+ $('removeVendorSelect').innerHTML=state.vendors.map(v=>'<option value="'+v.id+'">'+v.icon+' '+esc(vendorLabel(v))+'</option>').join('');
+ renderMeta();
+}
+function rosterFb(msg,ok){$('rosterFb').innerHTML='<span class="'+(ok?'ok':'err')+'">'+msg+'</span>'}
+$('addVendorBtn').onclick=()=>{$('addVendorForm').style.display='';$('removeVendorForm').style.display='none';$('newVendorName').focus()};
+$('cancelAddVendor').onclick=()=>{$('addVendorForm').style.display='none';rosterFb('Add cancelled — nobody added.',true)};
+$('confirmAddVendor').onclick=()=>{
+ const name=$('newVendorName').value.trim(),role=$('newVendorRole').value.trim(),contact=$('newVendorContact').value.trim();
+ if(!name){rosterFb('Give the vendor a name first.',false);$('newVendorName').focus();return}
+ if(!role){rosterFb('Give the vendor a role (cake baker, makeup, rentals…).',false);$('newVendorRole').focus();return}
+ if(state.vendors.some(v=>v.name.toLowerCase()===name.toLowerCase()&&v.role.toLowerCase()===role.toLowerCase())){rosterFb(esc(role)+' · '+esc(name)+' is already in the chat.',false);return}
+ const icons={'cake':'🎂','baker':'🎂','makeup':'💄','hair':'💇','rentals':'🪑','bar':'🍸','band':'🎸','music':'🎵','officiant':'📖','transport':'🚐','photo':'📸','video':'🎥','flor':'💐','cater':'🍽️','dj':'🎧'};
+ const key=Object.keys(icons).find(k=>role.toLowerCase().includes(k));
+ const v={id:'v'+Date.now(),icon:key?icons[key]:'⭐',name,role,contact};
+ state.vendors.push(v);
+ state.vendorTiles.push({id:v.id,icon:v.icon,name:role,confirmed:false,info:name+(contact?'\n'+contact:'')+'\nAdded by planner — awaiting confirmation'});
+ state.vendorMsgs.push({id:nid(),who:'Planner · Maria',me:true,text:'Welcome '+name+' ('+role+') to the vendors chat! 👋 Timeline and updates live here — please confirm your details when ready.'});
+ $('newVendorName').value='';$('newVendorRole').value='';$('newVendorContact').value='';
+ $('addVendorForm').style.display='none';
+ rosterFb('＋ '+esc(vendorLabel(v))+' added — welcome message sent and a confirmation tile is now in the client chat.',true);
+ renderRoster();renderTiles();renderChats();
+};
+$('removeVendorBtn').onclick=()=>{
+ if(state.vendors.length<=1){rosterFb('Keep at least one vendor in the chat — add the replacement first, then remove.',false);return}
+ $('removeVendorForm').style.display='';$('addVendorForm').style.display='none';$('removeConfirm').innerHTML='';renderRoster();
+};
+$('cancelRemoveVendor').onclick=()=>{$('removeVendorForm').style.display='none';$('removeConfirm').innerHTML='';rosterFb('Remove cancelled — nobody removed.',true)};
+$('confirmRemoveVendor').onclick=()=>{
+ const v=state.vendors.find(x=>x.id===$('removeVendorSelect').value);
+ if(!v){rosterFb('Pick a vendor to remove.',false);return}
+ if(state.vendors.length<=1){rosterFb('Keep at least one vendor in the chat.',false);return}
+ $('removeConfirm').innerHTML='<p class="feedback">Remove <b>'+esc(vendorLabel(v))+'</b>? Their confirmation tile leaves the client chat. Past messages stay, labeled removed.</p><div class="row"><button id="yesRemoveVendor">Yes, remove '+esc(v.name)+'</button><button class="ghost" id="noRemoveVendor">Keep vendor</button></div>';
+ $('noRemoveVendor').onclick=()=>{$('removeConfirm').innerHTML='';rosterFb('Kept '+esc(vendorLabel(v))+' in the chat.',true)};
+ $('yesRemoveVendor').onclick=()=>{
+  state.vendors=state.vendors.filter(x=>x.id!==v.id);
+  state.vendorTiles=state.vendorTiles.filter(t=>t.id!==v.id);
+  state.vendorMsgs.forEach(m=>{if(m.who===vendorLabel(v))m.removed=true});
+  state.vendorMsgs.push({id:nid(),who:'Planner · Maria',me:true,text:'Update: '+vendorLabel(v)+' has been removed from the vendors chat. Thank you — we will coordinate any handoff here.'});
+  $('removeVendorForm').style.display='none';$('removeConfirm').innerHTML='';
+  rosterFb('− '+esc(vendorLabel(v))+' removed — tile gone from client chat, history kept and labeled removed.',true);
+  renderRoster();renderTiles();renderChats();
+ };
+};
+
 /* ---------- chats ---------- */
 function msgHtml(m,side){
  const other=side==='vendor'?'client':'vendors';
  const label=side==='vendor'?'Swipe to client →':'← Swipe to vendors';
- return '<div class="bubble '+(m.me?'me':'')+'" data-msg="'+side+':'+m.id+'">'+
+ return '<div class="bubble '+(m.me?'me':'')+(m.removed?' removed':'')+'" data-msg="'+side+':'+m.id+'">'+
   (m.fwd?'<div class="fwd">↪ Forwarded by planner from '+esc(m.fwd)+'</div>':'')+
-  '<div class="who">'+esc(m.who)+'</div>'+esc(m.text)+
+   '<div class="who">'+esc(m.who)+(m.removed?' <span class="removedtag">· removed from chat</span>':'')+'</div>'+esc(m.text)+
   '<br><button class="swipe" data-swipe="'+side+':'+m.id+'">'+label+'</button></div>';
 }
 function renderChats(){
@@ -221,13 +296,13 @@ function swipeOver(side,id){
 }
 function courtesy(text,side){
  const t=text.toLowerCase();
- let who=side==='vendor'?'Caterer · Tony':'Client · Emma';
+ let who=side==='vendor'?(state.vendors[0]?vendorLabel(state.vendors[0]):'Vendor'):'Client · Emma';
  let reply=side==='vendor'?'Got it, Maria — on it!':'Perfect, thank you Maria!';
  if(t.includes('thank'))reply="You're welcome! Happy to help.";
  else if(t.includes('sorry'))reply='No worries at all, we have got it covered.';
  else if(t.includes('please'))reply='Of course, consider it done.';
  else if(/\b(hi|hello|hey)\b/.test(t))reply='Hi! Great to see everything in one place.';
- else if(t.includes('headcount')){who='Caterer · Tony';reply='Headcount lock confirmed for noon the day before. Gluten-free table of 8 noted. ✓'}
+ else if(t.includes('headcount')){const c=state.vendors.find(v=>v.id==='caterer');who=c?vendorLabel(c):who;reply='Headcount lock confirmed for noon the day before. Gluten-free table of 8 noted. ✓'}
  else if(t.includes('confirm'))reply='Confirmed ✓ — all set on our end.';
  setTimeout(()=>{
   (side==='vendor'?state.vendorMsgs:state.clientMsgs).push({id:nid(),who,text:reply});
@@ -247,14 +322,16 @@ function send(side){
 $('sendVendor').onclick=()=>send('vendor');
 $('sendClient').onclick=()=>send('client');
 const vendorSims=[
- ['Florist · Ana','Bouquets confirmed for 3 PM delivery to the bridal suite. ✓'],
- ['Photographer · Jess','Shot list received — golden-hour portraits locked in. ✓'],
- ['Caterer · Tony','Kitchen access confirmed from 2 PM. Final tasting notes saved.'],
- ['Venue · Sarah','Rain-plan chairs staged in the barn, just in case.']
+ ['florist','Florist · Ana','Bouquets confirmed for 3 PM delivery to the bridal suite. ✓'],
+ ['photo','Photographer · Jess','Shot list received — golden-hour portraits locked in. ✓'],
+ ['caterer','Caterer · Tony','Kitchen access confirmed from 2 PM. Final tasting notes saved.'],
+ ['venue','Venue · Sarah','Rain-plan chairs staged in the barn, just in case.']
 ];
 let simV=0;
 $('simVendor').onclick=()=>{
- const [who,text]=vendorSims[simV++%vendorSims.length];
+ const active=vendorSims.filter(x=>state.vendors.some(v=>v.id===x[0]));
+ if(!active.length){$('vendorFb').innerHTML='<span class="ok">No original demo vendors left to simulate — add a vendor with ＋ above.</span>';return}
+ const [,who,text]=active[simV++%active.length];
  state.vendorMsgs.push({id:nid(),who,text});
  if($('quiet').checked||$('digest').value!=='instant'){state.held++;$('quietFb').innerHTML='<span class="ok">Vendor update arrived — held for digest ('+state.held+' waiting), no buzz. Swipe it to the client when ready.</span>'}
  else $('quietFb').innerHTML='<span class="ok">Vendor update delivered instantly.</span>';
@@ -334,9 +411,10 @@ $('load').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{
  const s=JSON.parse(t);
  if(!Array.isArray(s.vendorMsgs)||!Array.isArray(s.clientMsgs))throw new Error('old format');
  state=Object.assign(defaultState(),s);
- renderTiles();renderChats();renderTimeline();
+ if(!Array.isArray(s.vendors))state.vendors=(state.vendorTiles||[]).map(t=>({id:t.id,icon:t.icon,name:(String(t.info||'').split('\n')[0]||t.name),role:t.name,contact:''}));
+ renderRoster();renderTiles();renderChats();renderTimeline();
  $('saveFb').innerHTML='<span class="ok">Board loaded: '+esc(f.name)+'</span>';
 }catch(err){$('saveFb').innerHTML='<span class="err">That file is not a current Event Coordinator board — nothing changed.</span>'}})};
 
-renderTiles();renderChats();renderTimeline();
+renderRoster();renderTiles();renderChats();renderTimeline();
 </script></body></html>
